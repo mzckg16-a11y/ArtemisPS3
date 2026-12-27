@@ -16,18 +16,8 @@ endif
 #---------------------------------------------------------------------------------
 #  TITLE, APPID, CONTENTID, ICON0, SFOXML before ppu_rules.
 #---------------------------------------------------------------------------------
-TC_ADD		:=	`date +%d%H%M`
 ICON0		:=	$(CURDIR)/pkgfiles/ICON0.PNG
-
-#ICON1		:=	$(CURDIR)/ICON1.PAM
-
-#PIC1		:=	$(CURDIR)/PIC1.PNG
 SFOXML		:=	$(CURDIR)/sfo.xml
-
-SCETOOL_FLAGS	?=	--self-app-version=0001000000000000  --sce-type=SELF --compress-data=TRUE --self-add-shdrs=TRUE --skip-sections=FALSE --key-revision=1 \
-					--self-auth-id=1010000001000003 --self-vendor-id=01000002 --self-fw-version=0003004000000000 \
-					--self-ctrl-flags 4000000000000000000000000000000000000000000000000000000000000002 \
-					--self-cap-flags 00000000000000000000000000000000000000000000007B0000000100000000
 
 include $(PSL1GHT)/ppu_rules
 
@@ -37,15 +27,15 @@ include $(PSL1GHT)/ppu_rules
 # SOURCES is a list of directories containing source code
 # INCLUDES is a list of directories containing extra header files
 #---------------------------------------------------------------------------------
-TARGET		:=	$(notdir $(CURDIR))
+TARGET		:=	apollo-ps3
 BUILD		:=	obj
-SOURCES		:=	src
+SOURCES		:=	source
 DATA		:=	data
 INCLUDES	:=	include
 PKGFILES	:=	$(CURDIR)/pkgfiles
 
-TITLE		:=	Artemis PS3
-APPID		:=	ARTPS3001
+TITLE		:=	Apollo Save Tool
+APPID		:=	NP0APOLLO
 CONTENTID	:=	UP0001-$(APPID)_00-0000000000000000
 
 
@@ -59,13 +49,14 @@ CXXFLAGS	=	$(CFLAGS)
 LDFLAGS		=	$(MACHDEP) -Wl,-Map,$(notdir $@).map
 
 ifdef DEBUGLOG
-CFLAGS		+=	-DARTEMIS_ENABLE_LOGGING
+CFLAGS		+=	-DAPOLLO_ENABLE_LOGGING
 endif
 #---------------------------------------------------------------------------------
 # any extra libraries we wish to link with the project
 #---------------------------------------------------------------------------------
-LIBS	:=	-ltiny3d -lfreetype -lgcm_sys -lrsx -lsysutil -lio -lnetctl -laudioplayer -lmpg123 -logg -lspu_sound -laudio -lsysmodule -lm \
-			-lcurl -lpolarssl -lnet -lzip -lz -ldbglogger -lps3mapi -lpngdec -lpng
+LIBS	:=	-ldbglogger -ltiny3d -lfreetype -lgcm_sys -lrsx -lsysutil -lio -lnet -lxmp-lite -lspu_sound \
+			-laudio -lsysmodule -lcurl -lapollo -lzip -lpngdec -lpng -lxml2 -lz -lm -lnetctl \
+			-lmini18n -ljpgdec -lunrar -lun7zip -lstdc++ -lsysfs -lmbedtls -lmbedx509 -lmbedcrypto
 
 #---------------------------------------------------------------------------------
 # list of directories containing libraries, this must be the top level containing
@@ -100,9 +91,7 @@ BINFILES	:=	$(foreach dir,$(DATA),$(notdir $(wildcard $(dir)/*.bin)))
 PNGFILES	:=	$(foreach dir,$(DATA),$(notdir $(wildcard $(dir)/*.png)))
 JPGFILES	:=	$(foreach dir,$(DATA),$(notdir $(wildcard $(dir)/*.jpg)))
 TTFFILES	:=	$(foreach dir,$(DATA),$(notdir $(wildcard $(dir)/*.ttf)))
-MP3FILES	:=	$(foreach dir,$(DATA),$(notdir $(wildcard $(dir)/*.mp3)))
-VCGFILES	:=	$(foreach dir,$(SHADERS),$(notdir $(wildcard $(dir)/*.vcg)))
-FCGFILES	:=	$(foreach dir,$(SHADERS),$(notdir $(wildcard $(dir)/*.fcg)))
+S3MFILES	:=	$(foreach dir,$(DATA),$(notdir $(wildcard $(dir)/*.s3m)))
 
 #---------------------------------------------------------------------------------
 # use CXX for linking C++ projects, CC for standard C
@@ -115,9 +104,7 @@ endif
 
 export OFILES	:=	$(addsuffix .o,$(BINFILES)) \
 			$(addsuffix .o,$(TTFFILES)) \
-			$(addsuffix .o,$(MP3FILES)) \
-			$(addsuffix .o,$(VPOFILES)) \
-			$(addsuffix .o,$(FPOFILES)) \
+			$(addsuffix .o,$(S3MFILES)) \
 			$(addsuffix .o,$(PNGFILES)) \
 			$(addsuffix .o,$(JPGFILES)) \
 					$(CPPFILES:.cpp=.o) $(CFILES:.c=.o) \
@@ -129,6 +116,7 @@ export OFILES	:=	$(addsuffix .o,$(BINFILES)) \
 export INCLUDE	:=	$(foreach dir,$(INCLUDES), -I$(CURDIR)/$(dir)) \
 					$(foreach dir,$(LIBDIRS),-I$(dir)/include) \
 					$(LIBPSL1GHT_INC) \
+					-I$(PORTLIBS)/include/libxml2 \
 					-I$(PORTLIBS)/include/freetype2 \
 					-I$(CURDIR)/$(BUILD)
 
@@ -162,16 +150,15 @@ exec:
 	make run
 
 #---------------------------------------------------------------------------------
-pkg:	$(BUILD) $(OUTPUT).pkg
+createzip:
+	python3 arabic.py
+	@echo "Downloading appdata.zip ..."
+	@[ -d pkgfiles/USRDIR/CACHE ] || mkdir -p pkgfiles/USRDIR/CACHE
+	@rm -fr pkgfiles/USRDIR/CACHE/appdata.zip
+	@curl -L "https://bucanero.github.io/apollo-patches/PS3/apollo-ps3-update.zip" > pkgfiles/USRDIR/CACHE/appdata.zip
 
 #---------------------------------------------------------------------------------
-createzip:
-	@echo "creating cheatdb.zip ..."
-	@[ -d pkgfiles/USRDIR/CACHE ] || mkdir -p pkgfiles/USRDIR/CACHE
-	@rm -fr pkgfiles/USRDIR/CACHE/cheatdb.zip
-	@rm -fr ../docs/cheatdb.zip
-	@cd ../docs/codes && zip ../cheatdb.zip *.*
-	@cp ../docs/cheatdb.zip pkgfiles/USRDIR/CACHE/cheatdb.zip
+pkg:	$(BUILD) $(OUTPUT).pkg
 
 #---------------------------------------------------------------------------------
 else
@@ -199,24 +186,12 @@ $(OUTPUT).elf:	$(OFILES)
 	@$(bin2o)
 
 #---------------------------------------------------------------------------------
-%.vpo.o	:	%.vpo
-#---------------------------------------------------------------------------------
-	@echo $(notdir $<)
-	@$(bin2o)
-
-#---------------------------------------------------------------------------------
-%.fpo.o	:	%.fpo
-#---------------------------------------------------------------------------------
-	@echo $(notdir $<)
-	@$(bin2o)
-
-#---------------------------------------------------------------------------------
 %.jpg.o	:	%.jpg
 #---------------------------------------------------------------------------------
 	@echo $(notdir $<)
 	@$(bin2o)
 #---------------------------------------------------------------------------------
-%.mp3.o	:	%.mp3
+%.s3m.o	:	%.s3m
 #---------------------------------------------------------------------------------
 	@echo $(notdir $<)
 	@$(bin2o)
