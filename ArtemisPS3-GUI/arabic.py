@@ -91,5 +91,20 @@ static FT_Face ar_face;
     body = body.replace('FT_Load_Char(face, (char) chr,', 'FT_Load_Char(fc, code,')
     assert 'FT_Load_Char(fc, code' in body
     open('src/ttf_fonts.c', 'w', encoding='latin-1').write(f[:a] + body + f[b:])
-    shutil.copy('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 'data/arabic.ttf')
+    shutil.copy('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', 'data/arabic.ttf')
+    # joined letters must touch: use the drawn width, not the Latin advance
+    f = open('src/ttf_fonts.c', encoding='latin-1').read()
+    joins = ','.join('1' if c and c != '\0' and ('FINAL' in u.name(c) or 'MEDIAL' in u.name(c)) else '0' for c in codes)
+    f = f.replace('static FT_Library ar_lib;', 'static const char ar_join[128] = {%s};\nstatic FT_Library ar_lib;' % joins, 1)
+    f = f.replace('int width = *w;', 'int width = *w;\n    int cell = *w;', 1)
+    a = f.index('void TTF_to_Bitmap(uint8_t chr')
+    end = f.index('\n}', a)
+    fix = '''
+    if (ar_face && fc == ar_face) {
+        int bw = slot->bitmap.width;
+        if (bw > cell) bw = cell;
+        *w = bw + (ar_join[(unsigned char) chr - 128] ? -1 : 2);
+        if (*w < 1) *w = 1;
+    }'''
+    open('src/ttf_fonts.c', 'w', encoding='latin-1').write(f[:end] + fix + f[end:])
     print('translated places:', done, 'letter shapes:', len([c for c in codes if c]))
