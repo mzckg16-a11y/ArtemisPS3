@@ -76,7 +76,7 @@ if 'arabic_ttf' not in open('src/ttf_fonts.c', encoding='latin-1').read():
     loader = '''static FT_Library ar_lib;
 static FT_Face ar_face;
 '''
-    f = f.replace('void TTF_to_Bitmap(', '#include "arabic_ttf.h"\n' + table + loader + 'void TTF_to_Bitmap(', 1)
+    f = f.replace('void TTF_to_Bitmap(', '#include <ppu-types.h>\n#include "arabic_ttf.h"\n' + table + loader + 'void TTF_to_Bitmap(', 1)
     a = f.index('void TTF_to_Bitmap(uint8_t chr'); b = f.index('memset(bitmap', a)
     body = f[a:b]
     body = body.replace('int width = *w;', '''int width = *w;
