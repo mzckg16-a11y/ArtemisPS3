@@ -1,10 +1,10 @@
 # Arabic interface for Artemis PS3 (GPL; original by Dnawrkshp / bucanero). Run inside ArtemisPS3-GUI.
 import re, glob, shutil, unicodedata as u
-T = {"Start game":"تشغيل اللعبة","Cheats":"الأكواد","Online DB":"قاعدة النت","Options":"الإعدادات","About":"حول",
+T = {"Start game":"تشغيل اللعبة","Cheats":"الأكواد","Online DB":"أكواد الإنترنت","Options":"الإعدادات","About":"عن البرنامج",
 "User List":"قائمة المستخدم","Cheat Option":"خيارات الكود","Cheat View":"عرض الكود",
 "Background Music":"موسيقى الخلفية","Sort Cheats":"ترتيب الأكواد","Menu Animations":"حركة القوائم",
-"Version Update Check":"فحص التحديثات","Horizontal Margin":"الهامش الأفقي","Vertical Margin":"الهامش العمودي",
-"Update Local Cheats":"تحديث الأكواد","Clear Local Cache":"مسح الملفات المؤقتة","Plugin Version":"نسخة الإضافة",
+"Version Update Check":"التحقق من التحديثات","Horizontal Margin":"المسافة الأفقية","Vertical Margin":"المسافة العمودية",
+"Update Local Cheats":"تحديث الأكواد","Clear Local Cache":"مسح الملفات المؤقتة","Plugin Version":"إصدار الإضافة",
 "PlayStation 3 Hacking System":"نظام أكواد PlayStation 3","version:":"الإصدار:","constant":"دائم","once":"مرة",
 "Loading cheats...":"جاري تحميل الأكواد...","Loading online cheats...":"تحميل أكواد الإنترنت...",
 "Scanning installed games...":"البحث عن الألعاب...","Thank You for using Artemis!":"شكرا لاستخدامك Artemis!",
@@ -107,4 +107,42 @@ static FT_Face ar_face;
         if (*w < 1) *w = 1;
     }'''
     open('src/ttf_fonts.c', 'w', encoding='latin-1').write(f[:end] + fix + f[end:])
+    f = open('src/ttf_fonts.c', encoding='latin-1').read()
+    old = 'if(FT_Load_Char(fc, code, FT_LOAD_RENDER )) {(*w) = 0; return;}'
+    assert old in f
+    new = '''if (ar_face && fc == ar_face) {
+        if (FT_Load_Char(fc, code, FT_LOAD_NO_HINTING)) {(*w) = 0; return;}
+        FT_Outline_Embolden(&slot->outline, 40);
+        if (FT_Render_Glyph(slot, FT_RENDER_MODE_NORMAL)) {(*w) = 0; return;}
+    } else if(FT_Load_Char(fc, code, FT_LOAD_RENDER )) {(*w) = 0; return;}'''
+    f = f.replace(old, new, 1).replace('#include "arabic_ttf.h"', '#include "arabic_ttf.h"\n#include FT_OUTLINE_H', 1)
+    open('src/ttf_fonts.c', 'w', encoding='latin-1').write(f)
+    # Arabic glyphs: fixed 28px in the 32px cell, no shrinking
+    f = open('src/ttf_fonts.c', encoding='latin-1').read()
+    f = f.replace('FT_Set_Pixel_Sizes(fc, (width), (*h));', 'if (ar_face && fc == ar_face) FT_Set_Pixel_Sizes(fc, 28, 28);\n    else FT_Set_Pixel_Sizes(fc, (width), (*h));', 1)
+    f = f.replace('if (slot->bitmap.width > *w && width == *w)', 'if (!(ar_face && fc == ar_face) && slot->bitmap.width > *w && width == *w)', 1)
+    open('src/ttf_fonts.c', 'w', encoding='latin-1').write(f)
+    # the menus add extra space after every letter: Arabic letters skip it and are drawn a bit larger
+    g = open('src/libfont.c', encoding='latin-1').read()
+    table = 'static const char ar_byte[128] = {%s};\n#define IS_AR(c) ((u8)(c) >= 128 && ar_byte[(u8)(c) - 128])\n' % ','.join('1' if c and c != '\0' else '0' for c in codes)
+    g = g.replace('int WidthFromStr(u8 * str)', table + 'int WidthFromStr(u8 * str)', 1)
+    old = '\t\tif (schr)\n\t\t\tw += ((font_datas.sx * schr->sx)'
+    assert old in g
+    g = g.replace(old, '''\t\tif (IS_AR(*str))
+\t\t\tw += (font_datas.sx * 6 / 5) * font_datas.fonts[font_datas.current_font].fw[*str] / (float)font_datas.fonts[font_datas.current_font].w;
+\t\telse if (schr)
+\t\t\tw += ((font_datas.sx * schr->sx)''', 1)
+    a = g.index('float DrawString(float x'); b = g.index('DrawChar(x, y, font_datas.Z, (u8) *str);', a)
+    g = g[:b] + '''if (IS_AR(*str)) {
+            int ox = font_datas.sx, oy = font_datas.sy;
+            font_datas.sx = ox * 6 / 5; font_datas.sy = oy * 6 / 5;
+            DrawChar(x, y - (font_datas.sy - oy) * 31.0f / 32.0f, font_datas.Z, (u8) *str);
+            x += (float) font_datas.sx * font_datas.fonts[font_datas.current_font].fw[(u8) *str] / font_datas.fonts[font_datas.current_font].w;
+            font_datas.sx = ox; font_datas.sy = oy;
+            str++;
+            continue;
+        }
+
+        ''' + g[b:]
+    open('src/libfont.c', 'w', encoding='latin-1').write(g)
     print('translated places:', done, 'letter shapes:', len([c for c in codes if c]))
